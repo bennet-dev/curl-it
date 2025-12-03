@@ -14,6 +14,14 @@ const responseBodyEl = document.getElementById('response-body');
 const responseHeadersEl = document.getElementById('response-headers');
 const responseVerboseEl = document.getElementById('response-verbose');
 
+// Sidebar Elements
+const savedRequestsList = document.getElementById('saved-requests-list');
+const saveRequestBtn = document.getElementById('save-request-btn');
+const newRequestBtn = document.getElementById('new-request-btn');
+
+// Current request state
+let currentRequestId = null;
+
 // Tab switching for request section
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -191,3 +199,173 @@ urlInput.addEventListener('keydown', (e) => {
     sendRequest();
   }
 });
+
+// === Saved Requests Functionality ===
+
+// Get current request data from form
+function getCurrentRequestData() {
+  return {
+    name: urlInput.value.trim() || 'Untitled Request',
+    url: urlInput.value.trim(),
+    method: methodSelect.value,
+    headers: getHeaders(),
+    body: requestBody.value,
+    followRedirects: followRedirectsCheckbox.checked,
+    verbose: verboseCheckbox.checked,
+    insecure: insecureCheckbox.checked
+  };
+}
+
+// Load request data into form
+function loadRequestIntoForm(request) {
+  methodSelect.value = request.method || 'GET';
+  urlInput.value = request.url || '';
+  requestBody.value = request.body || '';
+  followRedirectsCheckbox.checked = request.followRedirects || false;
+  verboseCheckbox.checked = request.verbose || false;
+  insecureCheckbox.checked = request.insecure || false;
+
+  // Clear existing headers
+  headersList.innerHTML = '';
+
+  // Add saved headers
+  if (request.headers && request.headers.length > 0) {
+    request.headers.forEach(header => {
+      const row = document.createElement('div');
+      row.className = 'header-row';
+      row.innerHTML = `
+        <input type="text" class="header-key" placeholder="Header name" value="${escapeHtml(header.key)}">
+        <input type="text" class="header-value" placeholder="Header value" value="${escapeHtml(header.value)}">
+        <button class="remove-header-btn">-</button>
+      `;
+      headersList.appendChild(row);
+    });
+  } else {
+    // Add empty header row
+    const row = document.createElement('div');
+    row.className = 'header-row';
+    row.innerHTML = `
+      <input type="text" class="header-key" placeholder="Header name">
+      <input type="text" class="header-value" placeholder="Header value">
+      <button class="remove-header-btn">-</button>
+    `;
+    headersList.appendChild(row);
+  }
+
+  // Clear response
+  responseBodyEl.textContent = '';
+  responseHeadersEl.textContent = '';
+  responseVerboseEl.textContent = '';
+  curlCommand.textContent = '';
+  statusIndicator.textContent = '';
+  statusIndicator.className = '';
+}
+
+// Escape HTML to prevent XSS
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+}
+
+// Render saved requests list
+function renderSavedRequests(requests) {
+  if (!requests || requests.length === 0) {
+    savedRequestsList.innerHTML = '<div class="empty-state">No saved requests yet.<br>Click "Save Request" to save your first request.</div>';
+    return;
+  }
+
+  savedRequestsList.innerHTML = requests.map(req => `
+    <div class="saved-request-item ${req.id === currentRequestId ? 'active' : ''}" data-id="${req.id}">
+      <span class="request-method ${req.method.toLowerCase()}">${req.method}</span>
+      <span class="request-name">${escapeHtml(req.name)}</span>
+      <span class="request-url">${escapeHtml(req.url)}</span>
+      <button class="delete-request-btn" data-id="${req.id}" title="Delete request">×</button>
+    </div>
+  `).join('');
+}
+
+// Load saved requests on startup
+async function loadSavedRequests() {
+  const requests = await window.electronAPI.getSavedRequests();
+  renderSavedRequests(requests);
+}
+
+// Save current request
+async function saveCurrentRequest() {
+  const data = getCurrentRequestData();
+
+  if (!data.url) {
+    statusIndicator.textContent = 'Enter a URL before saving';
+    statusIndicator.className = 'error';
+    return;
+  }
+
+  if (currentRequestId) {
+    // Update existing request
+    await window.electronAPI.updateRequest(currentRequestId, data);
+  } else {
+    // Save new request
+    const newRequest = await window.electronAPI.saveRequest(data);
+    currentRequestId = newRequest.id;
+  }
+
+  const requests = await window.electronAPI.getSavedRequests();
+  renderSavedRequests(requests);
+}
+
+// Delete a saved request
+async function deleteRequest(id) {
+  const requests = await window.electronAPI.deleteRequest(id);
+
+  if (id === currentRequestId) {
+    currentRequestId = null;
+  }
+
+  renderSavedRequests(requests);
+}
+
+// Clear form for new request
+function newRequest() {
+  currentRequestId = null;
+  loadRequestIntoForm({});
+
+  // Update sidebar to remove active state
+  document.querySelectorAll('.saved-request-item').forEach(item => {
+    item.classList.remove('active');
+  });
+}
+
+// Event Listeners for sidebar
+saveRequestBtn.addEventListener('click', saveCurrentRequest);
+newRequestBtn.addEventListener('click', newRequest);
+
+// Click on saved request to load it
+savedRequestsList.addEventListener('click', async (e) => {
+  const deleteBtn = e.target.closest('.delete-request-btn');
+  if (deleteBtn) {
+    e.stopPropagation();
+    const id = deleteBtn.dataset.id;
+    deleteRequest(id);
+    return;
+  }
+
+  const item = e.target.closest('.saved-request-item');
+  if (item) {
+    const id = item.dataset.id;
+    const requests = await window.electronAPI.getSavedRequests();
+    const request = requests.find(r => r.id === id);
+
+    if (request) {
+      currentRequestId = id;
+      loadRequestIntoForm(request);
+      renderSavedRequests(requests);
+    }
+  }
+});
+
+// Load saved requests on startup
+loadSavedRequests();

@@ -8,12 +8,24 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Curl It</h1>
-    </header>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>Saved Requests</h2>
+        <button id="new-request-btn" title="New Request">+</button>
+      </div>
+      <div id="saved-requests-list" class="saved-requests-list">
+        <!-- Saved requests will be populated here -->
+      </div>
+    </aside>
 
-    <main>
+    <div class="container">
+      <header>
+        <h1>Curl It</h1>
+        <button id="save-request-btn" class="save-btn">Save Request</button>
+      </header>
+
+      <main>
       <section class="request-section">
         <div class="url-bar">
           <select id="method">
@@ -85,7 +97,8 @@
           <pre id="response-verbose"></pre>
         </div>
       </section>
-    </main>
+      </main>
+    </div>
   </div>
   <script src="renderer.js"></script>
 </body>

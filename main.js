@@ -1,6 +1,14 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
+const Store = require('electron-store');
+
+const store = new Store({
+  name: 'saved-requests',
+  defaults: {
+    requests: []
+  }
+});
 
 function createWindow() {
   const mainWindow = new BrowserWindow({
@@ -110,4 +118,38 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+// Store operations for saved requests
+ipcMain.handle('get-saved-requests', () => {
+  return store.get('requests', []);
+});
+
+ipcMain.handle('save-request', (event, request) => {
+  const requests = store.get('requests', []);
+  const newRequest = {
+    ...request,
+    id: Date.now().toString(),
+    createdAt: new Date().toISOString()
+  };
+  requests.unshift(newRequest);
+  store.set('requests', requests);
+  return newRequest;
+});
+
+ipcMain.handle('delete-request', (event, id) => {
+  const requests = store.get('requests', []);
+  const filtered = requests.filter(r => r.id !== id);
+  store.set('requests', filtered);
+  return filtered;
+});
+
+ipcMain.handle('update-request', (event, { id, request }) => {
+  const requests = store.get('requests', []);
+  const index = requests.findIndex(r => r.id === id);
+  if (index !== -1) {
+    requests[index] = { ...requests[index], ...request };
+    store.set('requests', requests);
+  }
+  return requests;
 });
